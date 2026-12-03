@@ -4,7 +4,7 @@
         "displayName": "Variance Chart",
         "guid": "varianceChart701B7BDB7C3D4A44B5E6D531A6E32FD0",
         "visualClassName": "Visual",
-        "version": "1.2.0.0",
+        "version": "1.2.1.0",
         "description": "Actual against plan, previous year or forecast, with charts of the variance and the variance percentage. Uses common business-reporting notation: solid for actual, outlined for plan, grey for previous year, hatched for forecast, green and red for good and bad variances.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

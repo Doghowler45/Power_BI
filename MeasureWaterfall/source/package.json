@@ -1,7 +1,7 @@
 {
     "name": "measure-waterfall",
     "description": "Power BI custom visual: a waterfall chart driven by measures (one base measure, then one step per measure)",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "private": true,
     "license": "MIT",
     "scripts": {

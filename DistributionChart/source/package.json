@@ -1,7 +1,7 @@
 {
     "name": "distribution-chart",
     "description": "Power BI custom visual: How spread out a measure is: a box for the middle half, a line for the median and a dot for every point, for the whole set or for each group.",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "private": true,
     "license": "MIT",
     "scripts": {

@@ -1,7 +1,7 @@
 {
     "name": "rank-chart",
     "description": "Power BI custom visual: A rank (bump) chart: how the ranking of customers, products or markets changes from period to period.",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "private": true,
     "license": "MIT",
     "scripts": {

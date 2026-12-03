@@ -1,7 +1,7 @@
 {
     "name": "marimekko",
     "description": "Power BI custom visual: A Marimekko chart: columns whose width shows each category's size and whose stacked segments show its mix, so two splits of one total read together.",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "private": true,
     "license": "MIT",
     "scripts": {

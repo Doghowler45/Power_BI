@@ -4,7 +4,7 @@
         "displayName": "Seasonal Chart",
         "guid": "seasonalChart100F3FEE17776B0706F84C7A889A2252",
         "visualClassName": "Visual",
-        "version": "1.1.0.0",
+        "version": "1.1.1.0",
         "description": "A month-by-month chart with one line for each year: the latest year stands out against the earlier ones, with their range behind it, as monthly values or as a running total.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

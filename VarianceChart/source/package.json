@@ -1,7 +1,7 @@
 {
     "name": "variance-chart",
     "description": "Power BI custom visual: actual against plan, previous year or forecast, with absolute and percentage variance charts",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "private": true,
     "license": "MIT",
     "scripts": {

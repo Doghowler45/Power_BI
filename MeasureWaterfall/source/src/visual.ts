@@ -14,7 +14,6 @@ import ISelectionManager = powerbi.extensibility.ISelectionManager;
 import ISelectionId = powerbi.visuals.ISelectionId;
 import DataView = powerbi.DataView;
 
-import { ExportButton } from "./exportData";
 import { VisualFormattingSettingsModel } from "./settings";
 import { buildBars, MeasureValue, WaterfallBar, WaterfallChart, WaterfallOptions } from "./waterfall";
 
@@ -37,7 +36,6 @@ const SUBTOTAL_PROPERTY = "subtotal";
 
 export class Visual implements IVisual {
     private readonly host: IVisualHost;
-    private readonly exporter: ExportButton;
     private readonly events: IVisualEventService;
     private readonly target: HTMLElement;
     private readonly selectionManager: ISelectionManager;
@@ -47,7 +45,6 @@ export class Visual implements IVisual {
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
-        this.exporter = new ExportButton(options.host, options.element, "Measure Waterfall");
         this.events = options.host.eventService;
         this.target = options.element;
         this.formattingSettingsService = new FormattingSettingsService();
@@ -59,7 +56,6 @@ export class Visual implements IVisual {
         this.events.renderingStarted(options);
         try {
             const dataView = options.dataViews && options.dataViews[0];
-            this.exporter.update(dataView);
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
             const s = this.formattingSettings;
             const data = this.readMeasures(dataView);
@@ -147,7 +143,7 @@ export class Visual implements IVisual {
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
-        return this.exporter.addCard(this.formattingSettingsService.buildFormattingModel(this.formattingSettings));
+        return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }
 
     /** Reads the single value of each measure, keeping the order of the Steps field well. */

@@ -1,7 +1,7 @@
 {
     "name": "variance-cards",
     "description": "Power BI custom visual: A row of KPI cards. Each shows an actual figure with its variance against plan and previous year, in green or red, and an optional small trend chart.",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "private": true,
     "license": "MIT",
     "scripts": {

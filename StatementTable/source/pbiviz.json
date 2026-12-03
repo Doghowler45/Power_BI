@@ -4,7 +4,7 @@
         "displayName": "Statement Table",
         "guid": "statementTableB585AA404A4F60D2E2AB137A71683314",
         "visualClassName": "Visual",
-        "version": "1.1.0.0",
+        "version": "1.1.1.0",
         "description": "A financial statement such as a profit and loss account: lines, costs, subtotals, totals and ratios, each formatted as such, with actual against plan and previous year and the variances drawn as bars.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

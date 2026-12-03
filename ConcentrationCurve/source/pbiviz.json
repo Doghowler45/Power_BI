@@ -4,7 +4,7 @@
         "displayName": "Concentration Curve",
         "guid": "concentrationCurveD1C41144B4F02509F1EB66D0A08FDF53",
         "visualClassName": "Visual",
-        "version": "1.2.0.0",
+        "version": "1.2.1.0",
         "description": "How concentrated a total is: customers ranked largest first, the running share of the total they add up to, and A, B and C bands. Rows can be single customers or groups of them, so a few hundred rows can describe millions of customers.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

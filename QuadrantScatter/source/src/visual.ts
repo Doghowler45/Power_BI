@@ -12,7 +12,6 @@ import ISelectionId = powerbi.visuals.ISelectionId;
 import DataView = powerbi.DataView;
 import DataViewValueColumn = powerbi.DataViewValueColumn;
 
-import { ExportButton } from "./exportData";
 import { VisualFormattingSettingsModel } from "./settings";
 import { buildScatter, LineMode } from "./model";
 import { ScatterView } from "./view";
@@ -39,7 +38,6 @@ const LINE_LABELS: { [mode in LineMode]: string } = { median: "median", mean: "a
 
 export class Visual implements IVisual {
     private readonly host: IVisualHost;
-    private readonly exporter: ExportButton;
     private readonly formattingSettingsService = new FormattingSettingsService();
     private readonly view: ScatterView;
     private readonly interaction: Interaction;
@@ -47,7 +45,6 @@ export class Visual implements IVisual {
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
-        this.exporter = new ExportButton(options.host, options.element, "Quadrant Scatter");
         this.view = new ScatterView(options.element);
         this.interaction = new Interaction(options.host, options.element, (keys) => this.view.setSelection(keys));
     }
@@ -56,7 +53,6 @@ export class Visual implements IVisual {
         this.host.eventService.renderingStarted(options);
         try {
             const dataView = options.dataViews && options.dataViews[0];
-            this.exporter.update(dataView);
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
             const s = this.formattingSettings;
             const data = this.readData(dataView);
@@ -121,7 +117,7 @@ export class Visual implements IVisual {
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
-        return this.exporter.addCard(this.formattingSettingsService.buildFormattingModel(this.formattingSettings));
+        return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }
 
     private readData(dataView: DataView | undefined): ParsedData {
