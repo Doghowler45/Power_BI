@@ -128,6 +128,16 @@ Select the table and open the Format pane. The cards follow the layout of Power 
 - It is meant for small tables such as commentary, adjustments or targets: up to 300 rows and 30 columns. For anything larger, load the data into the model instead.
 - Anyone who can download or edit the report file can read what was typed, the same as any other report content.
 
+## Exporting the data
+
+Hover over the visual and a small download button appears in a corner. It saves the data the visual is showing as a CSV file, which opens in Excel: one column for each field, one row for each row of data, with the numbers unrounded.
+
+- Power BI's own **Export data** and **Export to PDF** do not cover custom visuals that Microsoft has not certified, which is why the visual has a button of its own.
+- **It has to be allowed.** A Power BI admin must switch on **Allow downloads from custom visuals** (Tenant settings, under *Power BI visuals*). It is off by default. Until then the button explains this instead of saving a file. In Power BI Desktop you also have to be signed in.
+- Power BI asks you to confirm the download the first time.
+- The file holds the table as it was typed: every column and row, with numbers saved as plain numbers. The button sits in the bottom right corner, clear of the toolbar.
+- Turn the button off, or move it to another corner, under *Format > Export data*.
+
 ## Rebuilding
 
 Needs Node.js. Build from a local drive: npm does not work from a network path such as `\\server\share`.

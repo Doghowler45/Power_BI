@@ -10,8 +10,9 @@ import IVisual = powerbi.extensibility.visual.IVisual;
 import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import IVisualEventService = powerbi.extensibility.IVisualEventService;
 
+import { ExportButton } from "./exportData";
 import { TextGroup, VisualFormattingSettingsModel } from "./settings";
-import { emptyTable, parseData, serialiseData, starterTable, TableData } from "./tableModel";
+import { emptyTable, parseData, parseNumber, serialiseData, starterTable, TableData } from "./tableModel";
 import { TableView, TableViewOptions, TextStyle } from "./tableView";
 import { formattingSettings } from "powerbi-visuals-utils-formattingmodel";
 
@@ -29,6 +30,7 @@ const HOST_DESKTOP = 4;
 
 export class Visual implements IVisual {
     private readonly host: IVisualHost;
+    private readonly exporter: ExportButton;
     private readonly events: IVisualEventService;
     private readonly formattingSettingsService: FormattingSettingsService;
     private readonly view: TableView;
@@ -45,6 +47,8 @@ export class Visual implements IVisual {
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
+        // Bottom right, clear of the toolbar that sits along the top while the table is being worked on.
+        this.exporter = new ExportButton(options.host, options.element, "Manual Table", "bottomRight");
         this.events = options.host.eventService;
         this.formattingSettingsService = new FormattingSettingsService();
         this.view = new TableView(options.element);
@@ -54,6 +58,7 @@ export class Visual implements IVisual {
         this.events.renderingStarted(options);
         try {
             const dataView = options.dataViews && options.dataViews[0];
+            this.exporter.update(dataView);
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
             const s = this.formattingSettings;
             const editable = this.canEdit(options);
@@ -103,6 +108,19 @@ export class Visual implements IVisual {
             const shown = this.data || (editable ? starterTable() : emptyTable());
             // Until something has been typed, the toolbar stays out so it is clear the table can be worked on.
             this.view.setFresh(editable && this.data === null);
+            // What the Export button saves is the table as typed: numbers as numbers, text as it is.
+            // Empty rows at the bottom are left out; an empty row between others is kept, as a spacer.
+            const typed = this.data;
+            const isEmpty = (row: string[]): boolean => row.every((cell) => cell.trim() === "");
+            let last = typed ? typed.rows.length - 1 : -1;
+            while (typed && last >= 0 && isEmpty(typed.rows[last])) last--;
+            this.exporter.setTable(typed && last >= 0 ? {
+                headers: typed.columns.map((column) => column.name),
+                rows: typed.rows.slice(0, last + 1).map((row) => row.map((cell, c) => {
+                    const value = typed.columns[c].type === "number" ? parseNumber(cell) : null;
+                    return value === null ? cell : value;
+                })),
+            } : null);
             const key = JSON.stringify([this.currentJson, viewOptions]);
             if (key !== this.renderedKey) {
                 this.view.render(shown, viewOptions, (changed) => this.save(changed, viewOptions));
@@ -115,7 +133,7 @@ export class Visual implements IVisual {
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
-        return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
+        return this.exporter.addCard(this.formattingSettingsService.buildFormattingModel(this.formattingSettings));
     }
 
     /**

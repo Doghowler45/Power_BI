@@ -4,7 +4,7 @@
         "displayName": "Marimekko",
         "guid": "marimekkoC6A42EADCE5F05F8D3B04AB57D326DD5",
         "visualClassName": "Visual",
-        "version": "1.0.0.0",
+        "version": "1.1.0.0",
         "description": "A Marimekko chart: columns whose width shows each category's size and whose stacked segments show its mix, so two splits of one total read together.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

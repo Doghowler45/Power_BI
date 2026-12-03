@@ -4,7 +4,7 @@
         "displayName": "Dumbbell Chart",
         "guid": "dumbbellChart7AF0EBD689BF54CFB3B7651C2996B1C8",
         "visualClassName": "Visual",
-        "version": "1.0.0.0",
+        "version": "1.1.0.0",
         "description": "A dumbbell chart: for each customer, product or market, a line from an earlier value to a later one, coloured by direction and ordered by the size of the change.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

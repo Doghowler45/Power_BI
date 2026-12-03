@@ -1,7 +1,7 @@
 {
     "name": "seasonal-chart",
     "description": "Power BI custom visual: A month-by-month chart with one line for each year: the latest year stands out against the earlier ones, with their range behind it, as monthly values or as a running total.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "private": true,
     "license": "MIT",
     "scripts": {

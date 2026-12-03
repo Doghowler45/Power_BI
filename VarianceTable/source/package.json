@@ -1,7 +1,7 @@
 {
     "name": "variance-table",
     "description": "Power BI custom visual: A table of actual against plan and previous year, with the variance and variance percentage drawn as bars inside the cells, a total row, comments, and sorting by clicking a column heading.",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "private": true,
     "license": "MIT",
     "scripts": {

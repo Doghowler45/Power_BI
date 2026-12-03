@@ -4,7 +4,7 @@
         "displayName": "Flow Diagram",
         "guid": "flowDiagram28862C3FEB80F18D4D9BB7C7DF3D2D2E",
         "visualClassName": "Visual",
-        "version": "1.0.0.0",
+        "version": "1.1.0.0",
         "description": "A flow (Sankey) diagram: how a total splits and regroups across two to four fields, such as segment, channel and market.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

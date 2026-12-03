@@ -1,7 +1,7 @@
 {
     "name": "heatmap",
     "description": "Power BI custom visual: A heatmap: a grid of rounded cells coloured by a measure, with single-hue or two-sided colour scales, values in the cells, a scale legend and hover highlighting.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "private": true,
     "license": "MIT",
     "scripts": {

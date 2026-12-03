@@ -1,7 +1,7 @@
 {
     "name": "statement-table",
     "description": "Power BI custom visual: A financial statement such as a profit and loss account: lines, costs, subtotals, totals and ratios, each formatted as such, with actual against plan and previous year and the variances drawn as bars.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "private": true,
     "license": "MIT",
     "scripts": {

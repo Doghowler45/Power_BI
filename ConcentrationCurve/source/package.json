@@ -1,7 +1,7 @@
 {
     "name": "concentration-curve",
     "description": "Power BI custom visual: How concentrated a total is: things ranked largest first, the running share of the total they add up to, and A, B and C bands. With margin in place of revenue it shows where profit is given back.",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "private": true,
     "license": "MIT",
     "scripts": {

@@ -4,7 +4,7 @@
         "displayName": "Route Flow Map",
         "guid": "routeFlowMapBCB1D20AF85346EEAF7CB6D94DAD1CB1",
         "visualClassName": "Visual",
-        "version": "1.2.1.0",
+        "version": "1.3.0.0",
         "description": "Draws origin-to-destination routes between countries on a world map, with line width set by a measure such as revenue. Countries are matched by name or ISO code; no latitude or longitude is needed and no internet access is used.",
         "supportUrl": "https://example.com/support",
         "gitHubUrl": ""

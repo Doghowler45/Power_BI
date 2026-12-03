@@ -147,6 +147,37 @@
                     }
                 }
             }
+        },
+        "exportData": {
+            "properties": {
+                "show": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "corner": {
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "topRight",
+                                "displayName": "Top right"
+                            },
+                            {
+                                "value": "bottomRight",
+                                "displayName": "Bottom right"
+                            },
+                            {
+                                "value": "topLeft",
+                                "displayName": "Top left"
+                            },
+                            {
+                                "value": "bottomLeft",
+                                "displayName": "Bottom left"
+                            }
+                        ]
+                    }
+                }
+            }
         }
     },
     "dataViewMappings": [
@@ -243,5 +274,10 @@
     },
     "supportsLandingPage": true,
     "supportsEmptyDataView": true,
-    "privileges": []
+    "privileges": [
+        {
+            "name": "ExportContent",
+            "essential": false
+        }
+    ]
 }

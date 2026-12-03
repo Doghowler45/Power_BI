@@ -1,7 +1,7 @@
 {
     "name": "dumbbell-chart",
     "description": "Power BI custom visual: A dumbbell chart: for each customer, product or market, a line from an earlier value to a later one, coloured by direction and ordered by the size of the change.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "private": true,
     "license": "MIT",
     "scripts": {

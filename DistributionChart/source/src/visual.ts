@@ -11,6 +11,7 @@ import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import ISelectionId = powerbi.visuals.ISelectionId;
 import DataView = powerbi.DataView;
 
+import { ExportButton } from "./exportData";
 import { VisualFormattingSettingsModel } from "./settings";
 import { buildGroups, DistributionView, groupKey, pointKey } from "./view";
 import { RAMPS } from "./common/colours";
@@ -26,6 +27,7 @@ interface ParsedData {
 
 export class Visual implements IVisual {
     private readonly host: IVisualHost;
+    private readonly exporter: ExportButton;
     private readonly formattingSettingsService = new FormattingSettingsService();
     private readonly view: DistributionView;
     private readonly interaction: Interaction;
@@ -33,6 +35,7 @@ export class Visual implements IVisual {
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
+        this.exporter = new ExportButton(options.host, options.element, "Distribution Chart");
         this.view = new DistributionView(options.element);
         this.interaction = new Interaction(options.host, options.element, (keys) => this.view.setSelection(keys));
     }
@@ -41,6 +44,7 @@ export class Visual implements IVisual {
         this.host.eventService.renderingStarted(options);
         try {
             const dataView = options.dataViews && options.dataViews[0];
+            this.exporter.update(dataView);
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
             const s = this.formattingSettings;
             const data = this.readData(dataView);
@@ -100,7 +104,7 @@ export class Visual implements IVisual {
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
-        return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
+        return this.exporter.addCard(this.formattingSettingsService.buildFormattingModel(this.formattingSettings));
     }
 
     /** One row for each point, with its group (if any) and its value. */

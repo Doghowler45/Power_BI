@@ -1,7 +1,7 @@
 {
     "name": "driver-tree",
     "description": "Power BI custom visual: A driver tree: a result broken down into what drives it (profit into revenue and costs, revenue into volume and price), with actual, the comparison and the variance on every driver.",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "private": true,
     "license": "MIT",
     "scripts": {

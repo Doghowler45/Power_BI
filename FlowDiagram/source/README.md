@@ -32,6 +32,16 @@ The built-in colours are a fixed set of eight, in an order checked to keep neigh
 - Rows with a blank, zero or negative value are left out.
 - Up to 5,000 rows (combinations of the stage fields) are read.
 
+## Exporting the data
+
+Hover over the visual and a small download button appears in a corner. It saves the data the visual is showing as a CSV file, which opens in Excel: one column for each field, one row for each row of data, with the numbers unrounded.
+
+- Power BI's own **Export data** and **Export to PDF** do not cover custom visuals that Microsoft has not certified, which is why the visual has a button of its own.
+- **It has to be allowed.** A Power BI admin must switch on **Allow downloads from custom visuals** (Tenant settings, under *Power BI visuals*). It is off by default. Until then the button explains this instead of saving a file. In Power BI Desktop you also have to be signed in.
+- Power BI asks you to confirm the download the first time.
+- The file holds what the visual was given, which is the data after the report's filters and slicers, up to the visual's row limit. It is not the underlying rows of the model.
+- Turn the button off, or move it to another corner, under *Format > Export data*.
+
 ## Rebuilding
 
 Needs Node.js. Build from a local drive: npm does not work from a network path such as `\\server\share`.

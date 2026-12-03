@@ -68,6 +68,16 @@ Power BI leaves a row out of a visual when every measure on it is blank, which w
 - **Rows:** padding, and lines between rows.
 - **Colours:** actual, previous year, good variance, bad variance.
 
+## Exporting the data
+
+Hover over the visual and a small download button appears in a corner. It saves the data the visual is showing as a CSV file, which opens in Excel: one column for each field, one row for each row of data, with the numbers unrounded.
+
+- Power BI's own **Export data** and **Export to PDF** do not cover custom visuals that Microsoft has not certified, which is why the visual has a button of its own.
+- **It has to be allowed.** A Power BI admin must switch on **Allow downloads from custom visuals** (Tenant settings, under *Power BI visuals*). It is off by default. Until then the button explains this instead of saving a file. In Power BI Desktop you also have to be signed in.
+- Power BI asks you to confirm the download the first time.
+- The file holds the statement as it is shown: the lines in order, with the subtotals, totals, margins and variances the visual worked out. A margin is saved as a fraction (0.241 for 24.1%).
+- Turn the button off, or move it to another corner, under *Format > Export data*.
+
 ## Rebuilding
 
 Needs Node.js. Build from a local drive: npm does not work from a network path such as `\\server\share`.

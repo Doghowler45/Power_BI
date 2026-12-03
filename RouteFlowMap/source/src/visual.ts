@@ -14,6 +14,7 @@ import ISelectionManager = powerbi.extensibility.ISelectionManager;
 import ISelectionId = powerbi.visuals.ISelectionId;
 import DataViewTable = powerbi.DataViewTable;
 
+import { ExportButton } from "./exportData";
 import { VisualFormattingSettingsModel } from "./settings";
 import { Country, findCountry } from "./countries";
 import { FlowMap, FlowMapHandlers, FlowMapOptions, Route } from "./flowMap";
@@ -22,6 +23,7 @@ const DEFAULT_FORMAT = "#,0.##";
 
 export class Visual implements IVisual {
     private readonly host: IVisualHost;
+    private readonly exporter: ExportButton;
     private readonly events: IVisualEventService;
     private readonly target: HTMLElement;
     private readonly selectionManager: ISelectionManager;
@@ -33,6 +35,7 @@ export class Visual implements IVisual {
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
+        this.exporter = new ExportButton(options.host, options.element, "Route Flow Map");
         this.events = options.host.eventService;
         this.target = options.element;
         this.formattingSettingsService = new FormattingSettingsService();
@@ -46,6 +49,7 @@ export class Visual implements IVisual {
         this.events.renderingStarted(options);
         try {
             const dataView = options.dataViews && options.dataViews[0];
+            this.exporter.update(dataView);
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
 
             const table = dataView && dataView.table;
@@ -107,7 +111,7 @@ export class Visual implements IVisual {
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
-        return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
+        return this.exporter.addCard(this.formattingSettingsService.buildFormattingModel(this.formattingSettings));
     }
 
     /** Turns the table rows into one route per origin and destination pair. */

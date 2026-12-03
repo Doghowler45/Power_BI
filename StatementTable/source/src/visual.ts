@@ -11,6 +11,7 @@ import IVisualHost = powerbi.extensibility.visual.IVisualHost;
 import ISelectionId = powerbi.visuals.ISelectionId;
 import DataView = powerbi.DataView;
 
+import { ExportButton } from "./exportData";
 import { VisualFormattingSettingsModel } from "./settings";
 import { buildStatement, RawLine, Scenario } from "./model";
 import { StatementView } from "./view";
@@ -28,6 +29,7 @@ interface ParsedData {
 
 export class Visual implements IVisual {
     private readonly host: IVisualHost;
+    private readonly exporter: ExportButton;
     private readonly formattingSettingsService = new FormattingSettingsService();
     private readonly view: StatementView;
     private readonly interaction: Interaction;
@@ -35,6 +37,7 @@ export class Visual implements IVisual {
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
+        this.exporter = new ExportButton(options.host, options.element, "Statement Table");
         this.view = new StatementView(options.element);
         this.interaction = new Interaction(options.host, options.element, (keys) => this.view.setSelection(keys));
     }
@@ -43,6 +46,7 @@ export class Visual implements IVisual {
         this.host.eventService.renderingStarted(options);
         try {
             const dataView = options.dataViews && options.dataViews[0];
+            this.exporter.update(dataView);
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
             const s = this.formattingSettings;
             const data = this.readData(dataView);
@@ -51,6 +55,19 @@ export class Visual implements IVisual {
             const scenarios: Scenario[] = [];
             if (data.has.plan) scenarios.push("pl");
             if (data.has.previousYear) scenarios.push("py");
+
+            // The Export button saves the statement as it is shown: lines in order, with the
+            // subtotals, totals, margins and variances the visual worked out. A margin is saved
+            // as a fraction (0.241) and its variance as the difference between two fractions.
+            const titles = { pl: data.names.pl || "Plan", py: data.names.py || "Previous year" };
+            this.exporter.setTable(rows.length ? {
+                headers: [data.lineTitle || "Line", data.names.actual || "Actual"].concat(...scenarios.map((scenario) => [titles[scenario], `Variance to ${titles[scenario]}`, `Variance to ${titles[scenario]} %`])),
+                rows: rows.filter((row) => row.kind !== "spacer").map((row) => ([row.name, row.kind === "heading" ? null : row.actual] as (string | number | null)[]).concat(
+                    ...scenarios.map((scenario) => {
+                        const comparison = row.comparisons[scenario];
+                        return row.kind === "heading" ? [null, null, null] : [comparison.base, comparison.delta, comparison.percent];
+                    }))),
+            } : null);
 
             // One unit for the whole statement, from its typical line.
             const amounts = data.lines.flatMap((line) => [line.actual, line.plan, line.previousYear]);
@@ -90,7 +107,7 @@ export class Visual implements IVisual {
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
-        return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
+        return this.exporter.addCard(this.formattingSettingsService.buildFormattingModel(this.formattingSettings));
     }
 
     /** One row for each line of the statement. */

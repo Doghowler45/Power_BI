@@ -12,6 +12,7 @@ import ISelectionId = powerbi.visuals.ISelectionId;
 import DataView = powerbi.DataView;
 import DataViewValueColumn = powerbi.DataViewValueColumn;
 
+import { ExportButton } from "./exportData";
 import { VisualFormattingSettingsModel } from "./settings";
 import { SeasonalData, SeasonalView } from "./view";
 import { categoryText, chooseUnit, clampDecimals, DEFAULT_FORMAT, fullFormatter, makeFormatters } from "./common/format";
@@ -27,6 +28,7 @@ interface ParsedData extends SeasonalData {
 
 export class Visual implements IVisual {
     private readonly host: IVisualHost;
+    private readonly exporter: ExportButton;
     private readonly formattingSettingsService = new FormattingSettingsService();
     private readonly view: SeasonalView;
     private readonly interaction: Interaction;
@@ -34,6 +36,7 @@ export class Visual implements IVisual {
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
+        this.exporter = new ExportButton(options.host, options.element, "Seasonal Chart");
         this.view = new SeasonalView(options.element);
         this.interaction = new Interaction(options.host, options.element, () => undefined);
     }
@@ -42,6 +45,7 @@ export class Visual implements IVisual {
         this.host.eventService.renderingStarted(options);
         try {
             const dataView = options.dataViews && options.dataViews[0];
+            this.exporter.update(dataView);
             this.formattingSettings = this.formattingSettingsService.populateFormattingSettingsModel(VisualFormattingSettingsModel, dataView);
             const s = this.formattingSettings;
             const data = this.readData(dataView);
@@ -86,7 +90,7 @@ export class Visual implements IVisual {
     }
 
     public getFormattingModel(): powerbi.visuals.FormattingModel {
-        return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
+        return this.exporter.addCard(this.formattingSettingsService.buildFormattingModel(this.formattingSettings));
     }
 
     /** Months come from the Months field; the measure arrives once for each value of the Years field. */
