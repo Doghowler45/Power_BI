@@ -4,6 +4,7 @@ svg.measureWaterfall {
     user-select: none;
 
     .labels text,
+    .segmentLabels text,
     .categories text,
     .axis text,
     .messages text {
@@ -11,8 +12,15 @@ svg.measureWaterfall {
     }
 
     .connectors line,
+    .nets line,
     .axis line {
         shape-rendering: crispEdges;
         pointer-events: none;
+    }
+
+    // Segments and legend entries can be clicked to filter the rest of the page.
+    .bars path.segment,
+    .legend .entry {
+        cursor: pointer;
     }
 }

@@ -14,8 +14,9 @@ import ISelectionManager = powerbi.extensibility.ISelectionManager;
 import ISelectionId = powerbi.visuals.ISelectionId;
 import DataView = powerbi.DataView;
 
+import { assignColours, OTHER_LABEL } from "./colours";
 import { VisualFormattingSettingsModel } from "./settings";
-import { buildBars, MeasureValue, WaterfallBar, WaterfallChart, WaterfallOptions } from "./waterfall";
+import { buildBars, chooseGroups, MeasureValue, StackGroup, WaterfallBar, WaterfallChart, WaterfallOptions } from "./waterfall";
 
 const DEFAULT_FORMAT = "#,0.##";
 const UNIT_VALUES: { [key: string]: number } = { none: 1, thousands: 1e3, millions: 1e6, billions: 1e9 };
@@ -28,6 +29,10 @@ interface ParsedData {
     selectionIds: Map<string, ISelectionId>;
     /** Query name of each step measure, by key: needed to save a per-measure setting. */
     queryNames: Map<string, string>;
+    /** The Stack by field, when there is one: its name, and a name and selection id for each of its values. */
+    stackTitle: string;
+    rowNames: string[];
+    rowIds: ISelectionId[];
 }
 
 /** Format-pane object and property that mark a step measure as a subtotal bar. */
@@ -42,6 +47,11 @@ export class Visual implements IVisual {
     private readonly formattingSettingsService: FormattingSettingsService;
     private readonly chart: WaterfallChart;
     private formattingSettings: VisualFormattingSettingsModel = new VisualFormattingSettingsModel();
+    /** Names of the stack groups picked by clicking, and the selection ids each group stands for. */
+    private selected: Set<string> = new Set();
+    private groupIds: Map<string, ISelectionId[]> = new Map();
+    /** Draws the chart again as it last was, after the picked groups change. */
+    private redraw: () => void = () => undefined;
 
     constructor(options: VisualConstructorOptions) {
         this.host = options.host;
@@ -50,6 +60,30 @@ export class Visual implements IVisual {
         this.formattingSettingsService = new FormattingSettingsService();
         this.selectionManager = this.host.createSelectionManager();
         this.chart = new WaterfallChart(this.target);
+        // A bookmark, or a click elsewhere on the page, can change what is picked from outside.
+        this.selectionManager.registerOnSelectCallback((ids: powerbi.extensibility.ISelectionId[]) => {
+            const picked = (ids || []) as ISelectionId[];
+            this.selected = new Set(Array.from(this.groupIds.keys()).filter((name) => (this.groupIds.get(name) || []).some((own) => picked.some((id) => own.equals(id)))));
+            this.redraw();
+        });
+    }
+
+    /** A segment or legend entry was clicked: pick that group (Ctrl adds to what is picked), and filter the page by it. */
+    private pick(group: string | null, multi: boolean): void {
+        if (group === null) {
+            if (this.selected.size === 0) return;
+            this.selected.clear();
+        } else if (multi) {
+            if (!this.selected.delete(group)) this.selected.add(group);
+        } else {
+            const onlyThis = this.selected.size === 1 && this.selected.has(group);
+            this.selected.clear();
+            if (!onlyThis) this.selected.add(group);
+        }
+        const ids = Array.from(this.selected).flatMap((name) => this.groupIds.get(name) || []);
+        if (ids.length > 0) this.selectionManager.select(ids, false);
+        else this.selectionManager.clear();
+        this.redraw();
     }
 
     public update(options: VisualUpdateOptions): void {
@@ -71,8 +105,30 @@ export class Visual implements IVisual {
                 }));
             s.subtotals.visible = s.subtotals.slices.length > 0;
 
+            // With a Stack by field, each measure arrives split by that field's values. The largest
+            // become the segments; the rest are pooled as "Other".
+            const stacked = data.rowNames.length > 0;
+            s.stack.visible = stacked;
+            const groups: StackGroup[] = stacked ? chooseGroups(data.rowNames, this.weights(data), Number(s.stack.maxSegments.value) || 7, OTHER_LABEL) : [];
+            const pooled = (measure: MeasureValue): MeasureValue => ({
+                ...measure,
+                parts: groups.map((group) => {
+                    const values = group.members.map((row) => (measure.parts ? measure.parts[row] : null)).filter((value): value is number => value !== null);
+                    return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
+                }),
+            });
+            const groupNames = groups.map((group) => group.name);
+            // Colours go by the field's own order, not by size, so a group keeps its colour when the sizes change.
+            const kept = new Set(groups.filter((group) => group.members.length === 1 && group.name !== OTHER_LABEL).map((group) => group.name));
+            const colourOrder = [...data.rowNames.filter((name) => kept.has(name)), OTHER_LABEL];
+            const groupColors = assignColours(colourOrder, String(s.stack.source.value?.value) === "theme" ? "theme" : "builtIn", this.host.colorPalette);
+            this.groupIds = new Map(groups.map((group) => [group.name, group.members.map((row) => data.rowIds[row]).filter((id) => !!id)]));
+            this.selected = new Set(Array.from(this.selected).filter((name) => this.groupIds.has(name)));
+
             const totalLabel = (s.total.label.value || "").trim() || "Total";
-            const bars = buildBars(data.base, data.steps, totalLabel, s.total.show.value);
+            const bars = stacked
+                ? buildBars(data.base ? pooled(data.base) : null, data.steps.map(pooled), totalLabel, s.total.show.value, groupNames)
+                : buildBars(data.base, data.steps, totalLabel, s.total.show.value);
 
             // One unit for the whole chart so bars can be compared: chosen from the largest level shown.
             const largest = bars.reduce((m, b) => Math.max(m, Math.abs(b.start), Math.abs(b.end)), 0);
@@ -115,27 +171,41 @@ export class Visual implements IVisual {
                 formatShort: (value: number) => short.format(value),
                 formatFull: (value: number, bar: WaterfallBar) => valueFormatter.format(value, formatOf(bar)),
                 emptyMessage: "Add a Base measure and one or more Step measures",
+                groupTitle: data.stackTitle,
+                groups: groupNames,
+                groupColors,
+                showLegend: s.stack.legend.value,
+                segmentLabels: s.stack.segmentLabels.value,
             };
 
-            this.chart.render(bars, chartOptions, {
-                showTooltip: (items, event, bar) => {
+            const idsOf = (group: string | undefined): ISelectionId[] => (group === undefined ? [] : this.groupIds.get(group) || []);
+            const canInteract = !this.host.hostCapabilities || this.host.hostCapabilities.allowInteractions !== false;
+            // The picked groups are read afresh on every draw, so a click only needs to draw again.
+            this.redraw = () => this.chart.render(bars, { ...chartOptions, selected: this.selected }, {
+                showTooltip: (items, event, bar, group) => {
                     const box = this.target.getBoundingClientRect();
                     const id = data.selectionIds.get(bar.key);
+                    const ids = idsOf(group);
                     this.host.tooltipService.show({
                         coordinates: [event.clientX - box.left, event.clientY - box.top],
                         isTouchEvent: false,
                         dataItems: items,
-                        identities: id ? [id] : [],
+                        identities: ids.length ? ids : id ? [id] : [],
                     });
                 },
                 hideTooltip: () => {
                     this.host.tooltipService.hide({ immediately: false, isTouchEvent: false });
                 },
-                onContextMenu: (bar, event) => {
-                    const id = bar ? data.selectionIds.get(bar.key) : undefined;
+                onContextMenu: (bar, event, group) => {
+                    const ids = idsOf(group);
+                    const id = ids.length ? ids[0] : bar ? data.selectionIds.get(bar.key) : undefined;
                     this.selectionManager.showContextMenu(id ? id : {}, { x: event.clientX, y: event.clientY });
                 },
+                onSelect: (group, multi) => {
+                    if (stacked && canInteract) this.pick(group, multi);
+                },
             });
+            this.redraw();
             this.events.renderingFinished(options);
         } catch (error) {
             this.events.renderingFailed(options, String(error));
@@ -146,19 +216,51 @@ export class Visual implements IVisual {
         return this.formattingSettingsService.buildFormattingModel(this.formattingSettings);
     }
 
-    /** Reads the single value of each measure, keeping the order of the Steps field well. */
+    /**
+     * How much each value of the Stack by field matters, for choosing which become segments:
+     * its size in the base, in every subtotal and in the final total.
+     */
+    private weights(data: ParsedData): number[] {
+        return data.rowNames.map((_, row) => {
+            const at = (measure: MeasureValue): number | null => (measure.parts ? measure.parts[row] : null);
+            let running = data.base ? at(data.base) ?? 0 : 0;
+            let weight = Math.abs(running);
+            for (const step of data.steps) {
+                const value = at(step);
+                if (step.subtotal) {
+                    if (step.value !== null) running = value ?? 0;
+                    weight += Math.abs(running);
+                } else running += value ?? 0;
+            }
+            return weight + Math.abs(running);
+        });
+    }
+
+    /**
+     * Reads each measure, keeping the order of the Steps field well. Without a Stack by field a
+     * measure has one value; with one it has a value for each of the field's values, and the
+     * measure's own value is their sum.
+     */
     private readMeasures(dataView: DataView | undefined): ParsedData {
-        const result: ParsedData = { base: null, steps: [], formats: new Map(), selectionIds: new Map(), queryNames: new Map() };
+        const result: ParsedData = { base: null, steps: [], formats: new Map(), selectionIds: new Map(), queryNames: new Map(), stackTitle: "", rowNames: [], rowIds: [] };
         const columns = dataView && dataView.categorical && dataView.categorical.values;
         if (!columns) return result;
+
+        const category = dataView.categorical.categories && dataView.categorical.categories[0];
+        if (category && category.values) {
+            result.stackTitle = category.source.displayName || "";
+            result.rowNames = category.values.map((value) => (value === null || value === undefined || value === "" ? "(Blank)" : valueFormatter.format(value, category.source.format)));
+            result.rowIds = category.values.map((_, row) => this.host.createSelectionIdBuilder().withCategory(category, row).createSelectionId());
+        }
 
         columns.forEach((column, index) => {
             const source = column.source;
             const roles = source.roles || {};
-            const raw = column.values && column.values.length ? column.values[0] : null;
-            const value = typeof raw === "number" && isFinite(raw) ? raw : null;
+            const parts = Array.from(column.values || []).map((raw) => (typeof raw === "number" && isFinite(raw) ? raw : null));
+            const present = parts.filter((part): part is number => part !== null);
+            const value = present.length ? present.reduce((sum, part) => sum + part, 0) : null;
             const key = `${index}:${source.queryName || source.displayName}`;
-            const measure: MeasureValue = { key, label: source.displayName || "", value };
+            const measure: MeasureValue = { key, label: source.displayName || "", value, parts };
             if (source.format) result.formats.set(key, source.format);
             if (source.queryName) {
                 result.selectionIds.set(key, this.host.createSelectionIdBuilder().withMeasure(source.queryName).createSelectionId());

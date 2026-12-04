@@ -11,6 +11,12 @@
             "description": "One measure per step, in the order they should appear. Positive values go up, negative values go down. To chain periods, add a later result (for example FY26 profit) here and switch it on under Format > Subtotal bars",
             "name": "steps",
             "kind": "Measure"
+        },
+        {
+            "displayName": "Stack by",
+            "description": "Optional. A field such as product or market: the base, subtotal and total bars are then drawn as stacks, one segment for each value. The measures must add up across it",
+            "name": "stack",
+            "kind": "Grouping"
         }
     ],
     "objects": {
@@ -191,6 +197,39 @@
                     }
                 }
             }
+        },
+        "stack": {
+            "properties": {
+                "maxSegments": {
+                    "type": {
+                        "numeric": true
+                    }
+                },
+                "source": {
+                    "type": {
+                        "enumeration": [
+                            {
+                                "value": "builtIn",
+                                "displayName": "Built-in (colour-blind safe)"
+                            },
+                            {
+                                "value": "theme",
+                                "displayName": "Report theme"
+                            }
+                        ]
+                    }
+                },
+                "legend": {
+                    "type": {
+                        "bool": true
+                    }
+                },
+                "segmentLabels": {
+                    "type": {
+                        "bool": true
+                    }
+                }
+            }
         }
     },
     "dataViewMappings": [
@@ -199,10 +238,23 @@
                 {
                     "base": {
                         "max": 1
+                    },
+                    "stack": {
+                        "max": 1
                     }
                 }
             ],
             "categorical": {
+                "categories": {
+                    "for": {
+                        "in": "stack"
+                    },
+                    "dataReductionAlgorithm": {
+                        "top": {
+                            "count": 200
+                        }
+                    }
+                },
                 "values": {
                     "select": [
                         {

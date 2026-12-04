@@ -3,6 +3,8 @@
 import { select, Selection } from "d3-selection";
 import { scaleBand, scaleLinear } from "d3-scale";
 
+import { inkOn } from "./colours";
+
 export type BarKind = "base" | "step" | "subtotal" | "total";
 
 export interface MeasureValue {
@@ -17,6 +19,36 @@ export interface MeasureValue {
      * measure is blank it shows the running total.
      */
     subtotal?: boolean;
+    /** With a Stack by field: the measure's value for each group, in the order of the groups. */
+    parts?: (number | null)[];
+}
+
+/** One piece of a stacked base, subtotal or total bar. */
+export interface BarSegment {
+    /** Name of the group the segment stands for. */
+    group: string;
+    value: number;
+    /** Levels the segment runs between. Positive values pile up from zero, negative ones down from it. */
+    start: number;
+    end: number;
+}
+
+/** A group in the stack: one value of the Stack by field, or several small ones pooled together. */
+export interface StackGroup {
+    name: string;
+    /** Positions of the rows it stands for, in the data as it arrived. */
+    members: number[];
+}
+
+/**
+ * Picks the groups to stack, largest first. With more than `most`, the smallest are pooled
+ * into one group named `otherLabel`, placed last, so no bar is cut into slivers.
+ */
+export function chooseGroups(names: string[], weights: number[], most: number, otherLabel: string): StackGroup[] {
+    const ranked = names.map((_, index) => index).sort((a, b) => (weights[b] - weights[a]) || (a - b));
+    const limit = Math.max(2, Math.round(most));
+    if (ranked.length <= limit) return ranked.map((index) => ({ name: names[index], members: [index] }));
+    return [...ranked.slice(0, limit - 1).map((index) => ({ name: names[index], members: [index] })), { name: otherLabel, members: ranked.slice(limit - 1) }];
 }
 
 export interface WaterfallBar {
@@ -32,6 +64,22 @@ export interface WaterfallBar {
     blank: boolean;
     /** Subtotal bars only: the level the preceding steps add up to. */
     expected?: number;
+    /** Base, subtotal and total bars with a Stack by field: the pieces the bar is made of. */
+    segments?: BarSegment[];
+    /** Steps with a Stack by field: the change in each group, in the order of the groups. */
+    parts?: number[];
+}
+
+/** True when a bar is drawn as a stack of segments. */
+export function isStacked(bar: WaterfallBar): boolean {
+    return !!bar.segments && bar.segments.length > 0;
+}
+
+/** The lowest and highest level a bar covers. A stack with losses in it reaches below zero and above its own net level. */
+export function span(bar: WaterfallBar): [number, number] {
+    if (!isStacked(bar)) return [Math.min(bar.start, bar.end), Math.max(bar.start, bar.end)];
+    const ends = (bar.segments || []).map((segment) => segment.end);
+    return [Math.min(0, ...ends), Math.max(0, ...ends)];
 }
 
 /** True when a subtotal's own value differs from what the steps before it add up to. */
@@ -44,29 +92,56 @@ export function hasGap(bar: WaterfallBar): boolean {
  * Turns one base value and an ordered list of step values into waterfall bars.
  * Each step starts where the previous bar ended; the optional total bar is the
  * base plus every step. Without a base measure the chart starts from zero.
+ *
+ * With `groups` (the values of a Stack by field), the base, subtotal and total bars also carry
+ * the segments they are made of. The same sums are kept for each group: a group's piece of the
+ * total is its piece of the base plus its piece of every step.
  */
-export function buildBars(base: MeasureValue | null, steps: MeasureValue[], totalLabel: string, showTotal: boolean): WaterfallBar[] {
+export function buildBars(base: MeasureValue | null, steps: MeasureValue[], totalLabel: string, showTotal: boolean, groups: string[] = []): WaterfallBar[] {
     const bars: WaterfallBar[] = [];
+    const stacked = groups.length > 0;
+    const partsOf = (measure: MeasureValue): number[] => groups.map((_, g) => (measure.parts ? measure.parts[g] : null) ?? 0);
+    const pile = (parts: number[]): BarSegment[] | undefined => {
+        if (!stacked) return undefined;
+        let up = 0;
+        let down = 0;
+        const segments: BarSegment[] = [];
+        groups.forEach((group, g) => {
+            const value = parts[g];
+            if (!value) return;
+            const start = value > 0 ? up : down;
+            if (value > 0) up += value;
+            else down += value;
+            segments.push({ group, value, start, end: start + value });
+        });
+        return segments;
+    };
     let running = 0;
+    let runningParts = groups.map(() => 0);
     if (base) {
         const value = base.value ?? 0;
-        bars.push({ key: base.key, label: base.label, kind: "base", value, start: 0, end: value, blank: base.value === null });
+        runningParts = partsOf(base);
+        bars.push({ key: base.key, label: base.label, kind: "base", value, start: 0, end: value, blank: base.value === null, segments: pile(runningParts) });
         running = value;
     }
     for (const step of steps) {
         if (step.subtotal) {
             const level = step.value ?? running;
-            bars.push({ key: step.key, label: step.label, kind: "subtotal", value: level, start: 0, end: level, blank: false, expected: running });
+            // A blank subtotal measure shows where the steps got to, group by group as well.
+            if (step.value !== null) runningParts = partsOf(step);
+            bars.push({ key: step.key, label: step.label, kind: "subtotal", value: level, start: 0, end: level, blank: false, expected: running, segments: pile(runningParts) });
             running = level;
             continue;
         }
         const value = step.value ?? 0;
-        bars.push({ key: step.key, label: step.label, kind: "step", value, start: running, end: running + value, blank: step.value === null });
+        const parts = partsOf(step);
+        runningParts = runningParts.map((level, g) => level + parts[g]);
+        bars.push({ key: step.key, label: step.label, kind: "step", value, start: running, end: running + value, blank: step.value === null, parts: stacked ? parts : undefined });
         running += value;
     }
     // A chart that already ends on a subtotal does not need a second, identical total bar.
     if (showTotal && bars.length > 0 && bars[bars.length - 1].kind !== "subtotal") {
-        bars.push({ key: "__total__", label: totalLabel, kind: "total", value: running, start: 0, end: running, blank: false });
+        bars.push({ key: "__total__", label: totalLabel, kind: "total", value: running, start: 0, end: running, blank: false, segments: pile(runningParts) });
     }
     return bars;
 }
@@ -100,6 +175,15 @@ export interface WaterfallOptions {
     /** Full form for tooltips, for example "$74,700,000". */
     formatFull: (value: number, bar: WaterfallBar) => string;
     emptyMessage: string;
+    /** With a Stack by field: the field's name, the groups in stacking order (bottom first) and a colour for each. */
+    groupTitle?: string;
+    groups?: string[];
+    groupColors?: Map<string, string>;
+    showLegend?: boolean;
+    /** Write each segment's value inside it, where it fits. */
+    segmentLabels?: boolean;
+    /** Groups picked by clicking. While any are picked, the other segments are faded. */
+    selected?: Set<string>;
 }
 
 export interface TooltipItem {
@@ -108,9 +192,11 @@ export interface TooltipItem {
 }
 
 export interface WaterfallHandlers {
-    showTooltip(items: TooltipItem[], event: MouseEvent, bar: WaterfallBar): void;
+    showTooltip(items: TooltipItem[], event: MouseEvent, bar: WaterfallBar, group?: string): void;
     hideTooltip(): void;
-    onContextMenu(bar: WaterfallBar | null, event: MouseEvent): void;
+    onContextMenu(bar: WaterfallBar | null, event: MouseEvent, group?: string): void;
+    /** A segment or legend entry was clicked (`multi` when Ctrl was held), or the background (`group` null). */
+    onSelect?(group: string | null, multi: boolean): void;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -173,6 +259,9 @@ export class WaterfallChart {
     private readonly labelLayer: Selection<SVGGElement, unknown, null, undefined>;
     private readonly categoryLayer: Selection<SVGGElement, unknown, null, undefined>;
     private readonly messageLayer: Selection<SVGGElement, unknown, null, undefined>;
+    private readonly legendLayer: Selection<SVGGElement, unknown, null, undefined>;
+    private readonly netLayer: Selection<SVGGElement, unknown, null, undefined>;
+    private readonly segmentLabelLayer: Selection<SVGGElement, unknown, null, undefined>;
 
     constructor(container: HTMLElement) {
         const svgElement = document.createElementNS(SVG_NS, "svg") as SVGSVGElement;
@@ -181,7 +270,10 @@ export class WaterfallChart {
         this.axisLayer = this.svg.append("g").attr("class", "axis");
         this.connectorLayer = this.svg.append("g").attr("class", "connectors");
         this.barLayer = this.svg.append("g").attr("class", "bars");
+        this.segmentLabelLayer = this.svg.append("g").attr("class", "segmentLabels");
+        this.netLayer = this.svg.append("g").attr("class", "nets");
         this.gapLayer = this.svg.append("g").attr("class", "gaps");
+        this.legendLayer = this.svg.append("g").attr("class", "legend");
         this.labelLayer = this.svg.append("g").attr("class", "labels");
         this.categoryLayer = this.svg.append("g").attr("class", "categories");
         this.messageLayer = this.svg.append("g").attr("class", "messages");
@@ -195,9 +287,16 @@ export class WaterfallChart {
             event.preventDefault();
             handlers.onContextMenu(null, event);
         });
+        // A click on empty space lets go of whatever was picked.
+        this.svg.on("click", () => {
+            if (handlers.onSelect) handlers.onSelect(null, false);
+        });
 
         this.messageLayer.selectAll("*").remove();
         if (bars.length === 0) {
+            this.legendLayer.selectAll("*").remove();
+            this.netLayer.selectAll("*").remove();
+            this.segmentLabelLayer.selectAll("*").remove();
             this.axisLayer.selectAll("*").remove();
             this.connectorLayer.selectAll("*").remove();
             this.barLayer.selectAll("*").remove();
@@ -219,11 +318,14 @@ export class WaterfallChart {
         // Base and total bars start at zero, but only the level they reach counts when cropping.
         const levels = bars.flatMap((b) => {
             if (b.kind === "step") return [b.start, b.end];
-            return b.expected === undefined ? [b.end] : [b.end, b.expected];
+            const reach = isStacked(b) ? span(b) : [];
+            return b.expected === undefined ? [b.end, ...reach] : [b.end, b.expected, ...reach];
         });
         let low = Math.min(...levels);
         let high = Math.max(...levels);
-        if (options.startAtZero || low === high) {
+        // A stack only reads truthfully from zero: on a cropped axis its bottom segment would look too small.
+        const anyStacked = bars.some(isStacked);
+        if (options.startAtZero || anyStacked || low === high) {
             low = Math.min(0, low);
             high = Math.max(0, high);
         } else {
@@ -242,8 +344,49 @@ export class WaterfallChart {
         const axisLabelWidth = options.showValueAxis
             ? Math.max(...ticks.map((t) => options.formatShort(t).length)) * 10 * 0.6 + 10
             : 0;
+        // --- legend: one entry for each group, in stacking order, wrapped over up to three lines
+        const groups = anyStacked ? (options.groups || []) : [];
+        const colourOf = (group: string): string => (options.groupColors && options.groupColors.get(group)) || options.totalColor;
+        const selected = options.selected && options.selected.size > 0 ? options.selected : null;
+        const fade = (group: string): number => (selected && !selected.has(group) ? 0.3 : 1);
+        const legendLineHeight = categorySize + 8;
+        const legendItems: { name: string; text: string; x: number; line: number }[] = [];
+        if (options.showLegend !== false && groups.length > 0) {
+            let cursor = 8;
+            let line = 0;
+            for (const name of groups) {
+                const text = name.length > 24 ? name.slice(0, 23) + "…" : name;
+                const itemWidth = 15 + text.length * categorySize * 0.58 + 14;
+                if (cursor > 8 && cursor + itemWidth > width - 8) {
+                    cursor = 8;
+                    line++;
+                }
+                if (line > 2) break;
+                legendItems.push({ name, text, x: cursor, line });
+                cursor += itemWidth;
+            }
+        }
+        const legendHeight = legendItems.length ? (legendItems[legendItems.length - 1].line + 1) * legendLineHeight + 4 : 0;
+        const legendEntries = this.legendLayer
+            .selectAll<SVGGElement, (typeof legendItems)[number]>("g")
+            .data(legendItems, (item) => item.name)
+            .join("g")
+            .attr("class", "entry")
+            .attr("transform", (item) => `translate(${item.x},${6 + item.line * legendLineHeight})`)
+            .attr("opacity", (item) => fade(item.name))
+            .on("click", (event: MouseEvent, item) => {
+                event.stopPropagation();
+                if (handlers.onSelect) handlers.onSelect(item.name, event.ctrlKey || event.metaKey);
+            });
+        legendEntries.each(function (item) {
+            const entry = select(this);
+            entry.selectAll("*").remove();
+            entry.append("rect").attr("width", 10).attr("height", 10).attr("rx", 2).attr("y", (categorySize - 10) / 2 + 1).attr("fill", colourOf(item.name));
+            entry.append("text").attr("x", 15).attr("y", categorySize).attr("font-size", categorySize).attr("fill", options.categoryColor).text(item.text);
+        });
+
         const margin = {
-            top: options.showLabels ? labelSize + 10 : 8,
+            top: legendHeight + (options.showLabels ? labelSize + 10 : 8),
             right: 8,
             left: 8 + axisLabelWidth,
             bottom: 0,
@@ -311,11 +454,21 @@ export class WaterfallChart {
         };
         // Base and total bars run from zero; on a cropped axis they are drawn from the edge of the plot.
         const clamp = (v: number) => Math.min(high, Math.max(low, v));
-        const top = (b: WaterfallBar) => Math.min(y(clamp(b.start)), y(clamp(b.end)));
-        const bottom = (b: WaterfallBar) => Math.max(y(clamp(b.start)), y(clamp(b.end)));
+        // A stacked bar covers everything its segments reach, which is more than its net level when some are negative.
+        const top = (b: WaterfallBar) => Math.min(y(clamp(span(b)[0])), y(clamp(span(b)[1])));
+        const bottom = (b: WaterfallBar) => Math.max(y(clamp(span(b)[0])), y(clamp(span(b)[1])));
         const barX = (b: WaterfallBar) => x(b.key) ?? 0;
 
-        const tooltipFor = (b: WaterfallBar): TooltipItem[] => {
+        const tooltipFor = (b: WaterfallBar, segment?: BarSegment): TooltipItem[] => {
+            if (segment) {
+                const items: TooltipItem[] = [
+                    { displayName: options.groupTitle || "Segment", value: segment.group },
+                    { displayName: b.label, value: options.formatFull(segment.value, b) },
+                ];
+                if (b.value !== 0) items.push({ displayName: "Share of the bar", value: `${((segment.value / b.value) * 100).toFixed(1)}%` });
+                items.push({ displayName: `${b.label}, all together`, value: options.formatFull(b.value, b) });
+                return items;
+            }
             const items: TooltipItem[] = [{ displayName: b.label, value: b.blank ? "(blank)" : options.formatFull(b.value, b) }];
             if (b.kind === "step") {
                 items.push({ displayName: "Running total", value: options.formatFull(b.end, b) });
@@ -325,6 +478,10 @@ export class WaterfallChart {
                     const pct = (b.value / Math.abs(level.value)) * 100;
                     items.push({ displayName: `Change vs ${level.label}`, value: `${pct >= 0 ? "+" : MINUS}${Math.abs(pct).toFixed(1)}%` });
                 }
+                // With a Stack by field, the step itself stays one bar; its make-up is listed here.
+                (b.parts || []).forEach((part, g) => {
+                    if (part !== 0 && groups[g] !== undefined) items.push({ displayName: groups[g], value: `${part > 0 ? "+" : ""}${options.formatFull(part, b)}` });
+                });
             }
             if (hasGap(b) && b.expected !== undefined) {
                 items.push({ displayName: "Steps add up to", value: options.formatFull(b.expected, b) });
@@ -344,20 +501,91 @@ export class WaterfallChart {
             return roundedBarPath(barX(b), barTop, bandWidth, barHeight, pointsUp ? r : 0, pointsUp ? 0 : r);
         };
 
+        // One mark for each plain bar, and one for each segment of a stacked bar. Segments sit
+        // 2px apart so neighbours read as separate pieces; only the outermost one is rounded.
+        interface Mark { key: string; bar: WaterfallBar; segment?: BarSegment; d: string; fill: string; top: number; height: number }
+        const SEGMENT_GAP = 2;
+        const marks: Mark[] = bars.flatMap((b): Mark[] => {
+            if (!isStacked(b)) return [{ key: b.key, bar: b, d: barPath(b), fill: colorFor(b), top: top(b), height: bottom(b) - top(b) }];
+            const segments = b.segments || [];
+            const [reachLow, reachHigh] = span(b);
+            const r = Math.max(0, options.cornerRadius);
+            return segments.map((segment) => {
+                const upward = segment.value > 0;
+                let segmentTop = Math.min(y(segment.start), y(segment.end));
+                let segmentBottom = Math.max(y(segment.start), y(segment.end));
+                // Leave the gap on the side nearer zero, unless the segment is too thin to spare it.
+                if (segment.start !== 0 && segmentBottom - segmentTop > SEGMENT_GAP + 1) {
+                    if (upward) segmentBottom -= SEGMENT_GAP;
+                    else segmentTop += SEGMENT_GAP;
+                }
+                const segmentHeight = Math.max(1, segmentBottom - segmentTop);
+                const outermost = upward ? segment.end === reachHigh : segment.end === reachLow;
+                return {
+                    key: `${b.key}|${segment.group}`,
+                    bar: b,
+                    segment,
+                    d: roundedBarPath(barX(b), segmentTop, bandWidth, segmentHeight, outermost && upward ? r : 0, outermost && !upward ? r : 0),
+                    fill: colourOf(segment.group),
+                    top: segmentTop,
+                    height: segmentHeight,
+                };
+            });
+        });
+
         this.barLayer
-            .selectAll<SVGPathElement, WaterfallBar>("path")
-            .data(bars, (b) => b.key)
+            .selectAll<SVGPathElement, Mark>("path")
+            .data(marks, (m) => m.key)
             .join("path")
-            .attr("class", (b) => `bar ${b.kind}`)
-            .attr("d", barPath)
-            .attr("fill", colorFor)
-            .on("mousemove", (event: MouseEvent, b) => handlers.showTooltip(tooltipFor(b), event, b))
+            .attr("class", (m) => `bar ${m.bar.kind}${m.segment ? " segment" : ""}`)
+            .attr("d", (m) => m.d)
+            .attr("fill", (m) => m.fill)
+            .attr("opacity", (m) => (m.segment ? fade(m.segment.group) : 1))
+            .on("mousemove", (event: MouseEvent, m) => handlers.showTooltip(tooltipFor(m.bar, m.segment), event, m.bar, m.segment ? m.segment.group : undefined))
             .on("mouseleave", () => handlers.hideTooltip())
-            .on("contextmenu", (event: MouseEvent, b) => {
+            .on("click", (event: MouseEvent, m) => {
+                if (!m.segment) return;
+                event.stopPropagation();
+                if (handlers.onSelect) handlers.onSelect(m.segment.group, event.ctrlKey || event.metaKey);
+            })
+            .on("contextmenu", (event: MouseEvent, m) => {
                 event.preventDefault();
                 event.stopPropagation();
-                handlers.onContextMenu(b, event);
+                handlers.onContextMenu(m.bar, event, m.segment ? m.segment.group : undefined);
             });
+
+        // --- the value of each segment, written inside it where there is room
+        // A stack with losses in it reaches above its net level, and a line marks where the net is.
+        const mixed = bars.filter((b) => isStacked(b) && (b.segments || []).some((s) => s.value < 0) && (b.segments || []).some((s) => s.value > 0));
+        const struckThrough = (m: Mark): boolean => mixed.includes(m.bar) && Math.abs(m.top + m.height / 2 - y(clamp(m.bar.end))) < labelSize * 0.8;
+        const segmentLabels = options.segmentLabels === false ? [] : marks
+            .filter((m) => !!m.segment)
+            .map((m) => ({ mark: m, text: options.formatShort((m.segment as BarSegment).value) }))
+            // Left out where it does not fit, and where the net line would run through it.
+            .filter((l) => l.mark.height >= labelSize + 4 && l.text.length * labelSize * 0.6 + 6 <= bandWidth && !struckThrough(l.mark));
+        this.segmentLabelLayer
+            .selectAll<SVGTextElement, (typeof segmentLabels)[number]>("text")
+            .data(segmentLabels, (l) => l.mark.key)
+            .join("text")
+            .attr("x", (l) => barX(l.mark.bar) + bandWidth / 2)
+            .attr("y", (l) => l.mark.top + l.mark.height / 2 + labelSize * 0.35)
+            .attr("text-anchor", "middle")
+            .attr("font-size", labelSize)
+            .attr("fill", (l) => inkOn(l.mark.fill))
+            .attr("opacity", (l) => fade((l.mark.segment as BarSegment).group))
+            .text((l) => l.text);
+
+        // --- the line that marks the net level of a stack with losses in it
+        this.netLayer
+            .selectAll<SVGLineElement, WaterfallBar>("line")
+            .data(mixed, (b) => b.key)
+            .join("line")
+            .attr("x1", (b) => barX(b) - 3)
+            .attr("x2", (b) => barX(b) + bandWidth + 3)
+            .attr("y1", (b) => y(clamp(b.end)))
+            .attr("y2", (b) => y(clamp(b.end)))
+            .attr("stroke", options.labelColor)
+            .attr("stroke-width", 2);
 
         // --- connectors: from the level each bar reaches to the start of the next bar
         const links = options.showConnectors ? bars.slice(0, -1).map((b, i) => ({ from: b, to: bars[i + 1] })) : [];
@@ -415,7 +643,7 @@ export class WaterfallChart {
 
         // --- category labels under the plot
         const categoryTop = height - margin.bottom + 8 + categorySize * 0.8;
-        const groups = this.categoryLayer
+        const names = this.categoryLayer
             .selectAll<SVGTextElement, WaterfallBar>("text")
             .data(bars, (b) => b.key)
             .join("text")
@@ -423,7 +651,7 @@ export class WaterfallChart {
             .attr("font-size", categorySize)
             .attr("font-weight", (b) => (b.kind === "step" ? 400 : 600))
             .attr("fill", options.categoryColor);
-        groups.each(function (b, i) {
+        names.each(function (b, i) {
             const text = select(this);
             text.selectAll("tspan").remove();
             wrapped[i].forEach((line, lineIndex) => {

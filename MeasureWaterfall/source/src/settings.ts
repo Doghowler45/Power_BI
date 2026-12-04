@@ -102,6 +102,47 @@ class SubtotalsCard extends SimpleCard {
     slices: Array<Slice> = [];
 }
 
+export const SOURCE_ITEMS: powerbi.IEnumMember[] = [
+    { value: "builtIn", displayName: "Built-in (colour-blind safe)" },
+    { value: "theme", displayName: "Report theme" },
+];
+
+/** Shown only while a field is in Stack by. */
+class StackCard extends SimpleCard {
+    maxSegments = new formattingSettings.NumUpDown({
+        name: "maxSegments",
+        displayName: "Most segments",
+        description: "With more than this, the smallest are pooled into one \"Other\" segment. Eight is the most colours that stay easy to tell apart.",
+        value: 7,
+        options: range(2, 8),
+    });
+
+    source = new formattingSettings.ItemDropdown({
+        name: "source",
+        displayName: "Colours",
+        description: "Built-in colours were checked to stay apart for colour-blind readers. Report theme uses your theme's colours, to match the report's other visuals.",
+        items: SOURCE_ITEMS,
+        value: SOURCE_ITEMS[0],
+    });
+
+    legend = new formattingSettings.ToggleSwitch({
+        name: "legend",
+        displayName: "Legend",
+        value: true,
+    });
+
+    segmentLabels = new formattingSettings.ToggleSwitch({
+        name: "segmentLabels",
+        displayName: "Values in segments",
+        description: "Writes each segment's value inside it, where it fits.",
+        value: true,
+    });
+
+    name: string = "stack";
+    displayName: string = "Stacked bars";
+    slices: Array<Slice> = [this.maxSegments, this.source, this.legend, this.segmentLabels];
+}
+
 class LabelsCard extends SimpleCard {
     show = new formattingSettings.ToggleSwitch({
         name: "show",
@@ -195,9 +236,10 @@ export class VisualFormattingSettingsModel extends Model {
     bars = new BarsCard();
     total = new TotalCard();
     subtotals = new SubtotalsCard();
+    stack = new StackCard();
     labels = new LabelsCard();
     category = new CategoryCard();
     axis = new AxisCard();
 
-    cards = [this.bars, this.subtotals, this.total, this.labels, this.category, this.axis];
+    cards = [this.bars, this.subtotals, this.stack, this.total, this.labels, this.category, this.axis];
 }
